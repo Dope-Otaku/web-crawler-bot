@@ -4,10 +4,11 @@ import re
 import json
 from urllib.parse import urljoin
 from urllib.robotparser import RobotFileParser
-import urllib
+import time 
 
 
 BASE_URL = 'https://books.toscrape.com'
+BAD_URL = 'https://books.toscrape.com/nope.html'
 HEADERS = {"User-Agent": "Mozilla/5.0 (web-crawler-bot)"}
 RATINGS = {"One": 1, "Two": 2, "Three": 3, "Four": 4, "Five": 5}
 _parsers = {} #cache : one site at a time
@@ -42,6 +43,23 @@ def allowed(url, user_agent="*"):
     #     response.encoding = 'utf-8'
     #     print(f"robots,txt file available {response.text}")
     
+def fetch_with_retry(url, retries=3):
+    for i in range(retries):
+        try: 
+            return fetch_url(url)
+        except requests.RequestException as e:
+            status = e.response.status_code if e.response is not None else None
+            print(f"[attempt {i + 1}/{retries}] {url} failed: {e}")
+
+            # no retries in this case
+            if status in (401, 403, 404):
+                return None
+
+            # last attempt
+            if i == retries: # you can do retries -1 as well in this case but then the last attempt would not have run successfully
+                return None
+            
+            time.sleep(2**i) #basicaly exponentially increasing the waiting time for retries
             
 
 def parse_listing(html, base_url):
@@ -63,7 +81,8 @@ def parse_listing(html, base_url):
     return books
 
 if __name__ == "__main__":
-    print(allowed(BASE_URL))
+    # print(allowed(BASE_URL))
+    print(fetch_with_retry(BASE_URL))
     # html = fetch_url(BASE_URL)
     # books = parse_listing(html, BASE_URL)
     # print(len(books)) 
