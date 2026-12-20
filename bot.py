@@ -2,7 +2,7 @@ import requests, json, re, time
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin
 from urllib.robotparser import RobotFileParser
-from collections import deque
+from collections import deque, Counter
 
 
 BASE_URL = 'https://books.toscrape.com'
@@ -10,6 +10,18 @@ BAD_URL = 'http://localhost:9999'
 HEADERS = {"User-Agent": "Mozilla/5.0 (web-crawler-bot)"}
 RATINGS = {"One": 1, "Two": 2, "Three": 3, "Four": 4, "Five": 5}
 _parsers = {} #cache : one site at a time
+EVENTS_FILE = "events.jsonl"
+
+
+def emit(event):
+    """Stamp the event with a time and append it as one JSON line."""
+    event["ts"] = time.time()
+    with open(EVENTS_FILE, "a", encoding="utf-8") as f:
+        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+
+def no_event(event):
+    """Default handler: does nothing, so functions still work without events."""
+    pass
 
 
 def fetch_url(url, timeout=10):
@@ -18,14 +30,34 @@ def fetch_url(url, timeout=10):
     response.encoding = 'utf-8'
     return response.text
 
-def parse_listing(html, base_url):
+def parse_listing(html, base_url, on_event=no_event):
     soup = BeautifulSoup(html, "html.parser")
     books = []
+
+    def select(field, selector, tag, text):
+        on_event({
+            "type": "select",
+            "page_url": base_url,
+            "field": field,
+            "selector": selector,
+            "tag": tag,
+            "text": text,
+        })
+
     for rec in soup.select("article.product_pod"):
         link = rec.select_one("h3 a")
+        select("title", "h3 a", "a", link["title"])
+
         price_text = rec.select_one("p.price_color").get_text(strip=True)
-        rating_word = rec.select_one("p.star-rating")["class"][1] 
-        availability = rec.select_one("p.availability").get_text(strip=True) 
+        select("price", "p.price_color", "p", price_text)
+
+        rating_word = rec.select_one("p.star-rating")["class"][1]
+        select("rating", "p.star-rating", "p", rating_word)
+
+        availability = rec.select_one("p.availability").get_text(strip=True)
+        select("stock", "p.availability", "p", availability) 
+
+        select("link", "h3 a", "a", link["href"])
 
         books.append({
             "title":link["title"],
@@ -104,7 +136,7 @@ def get_next_url(html, current_url):
     # return absolute_next_url
 
 
-def crawl(start_url, max_pages=None):
+def crawl(start_url, max_pages=None, on_event=no_event):
     ''' this is the main event which will run the crawl and scraping happens '''
     queue = deque([start_url])
     visited = set()
@@ -122,27 +154,39 @@ def crawl(start_url, max_pages=None):
             print(f"Scraping on this website is not allowed, URL{url}")
             continue
 
+        on_event({"type": "page_start", "page_url": url})
+
         html = fetch_with_retry(url)
         if html is None:
             continue
 
-        all_books.extend(parse_listing(html=html, base_url=url))
+        books = parse_listing(html, url, on_event=on_event)
+        all_books.extend(books)
+        on_event({"type": "page_done", "page_url": url, "books_found": len(books)})
+
         next_url = get_next_url(html=html, current_url=url)
 
         if next_url:
+            on_event({"type": "next_click", "page_url": url, "next_url": next_url})
             queue.append(next_url)
 
         print(f"Crawled page {len(visited)}, total books so far: {len(all_books)}")
         time.sleep(1)
 
-    
+    on_event({"type": "crawl_end", "total_books": len(all_books)})
     return all_books
+
+
 
 if __name__ == "__main__":
     start_time = time.perf_counter()
+    open(EVENTS_FILE, "w").close() #clear old events
     book_rec = "books.json"
-    books = crawl(BASE_URL) #you can set up limit oon pages to scrape from here
+    books = crawl(BASE_URL, max_pages=2, on_event=emit) #you can set up limit oon pages to scrape from here
     print(f"Total Books: {len(books)}")
+
+    events = [json.loads(l) for l in open("events.jsonl", encoding="utf-8")]
+    print(Counter(e["type"] for e in events))
 
     urls = [b["url"] for b in books]
     print(f"Unique URLs: {len(set(urls))}")
