@@ -1,34 +1,43 @@
 import requests
 from bs4 import BeautifulSoup
+import re
+import json
+from urllib.parse import urljoin
 
 
-url = 'https://books.toscrape.com'
-
-
-    # for content in request_dump:
-    #     if content == "<article class='product_pod'>":
-    #         print("we are inside the data")
-    #     else:
-    #         print("no dumps found")
+BASE_URL = 'https://books.toscrape.com'
+HEADERS = {"User-Agent": "Mozilla/5.0 (web-crawler-bot)"}
+RATINGS = {"One": 1, "Two": 2, "Three": 3, "Four": 4, "Five": 5}
 
 
 def fetch_url(url, timeout=10):
-    response = requests.get(url, timeout)
-    if response:
-        # request_dump = response._content
-        headers = response.headers
-        status_code = response.status_code
-        html_doc = response.text
-        b_soup =  BeautifulSoup(html_doc)
-        print(b_soup)
-    else:
-        raise response.raise_for_status()
-    return html_doc
+    response = requests.get(url, headers=HEADERS, timeout=timeout)
+    response.raise_for_status()
+    response.encoding = 'utf-8'
+    return response.text
 
 
-# def parse_listing(html, base_url):
-#     dump = beautifulsoup4.json(html)
-#     return dump
+def parse_listing(html, base_url):
+    soup = BeautifulSoup(html, "html.parser")
+    books = []
+    for rec in soup.select("article.product_pod"):
+        link = rec.select_one("h3 a")
+        price_text = rec.select_one("p.price_color").get_text(strip=True)
+        rating_word = rec.select_one("p.star-rating")["class"][1] 
+        availability = rec.select_one("p.availability").get_text(strip=True) 
 
-print(fetch_url(url))
-# print(beautifulsoup4.json(html=fetch_url(url)))
+        books.append({
+            "title":link["title"],
+            "price": float(re.sub(r"[^\d.]", "", price_text)),
+            "rating": RATINGS[rating_word],
+            "In Stock": "In Stock" in availability,
+            "url":urljoin(base_url, link["href"])
+        })
+    return books
+
+if __name__ == "__main__":
+    html = fetch_url(BASE_URL)
+    books = parse_listing(html, BASE_URL)
+    print(len(books)) 
+    with open("books.json", "w", encoding="utf-8") as f:
+        json.dump(books, f, indent=4, ensure_ascii=False)
