@@ -20,6 +20,24 @@ def fetch_url(url, timeout=10):
     response.encoding = 'utf-8'
     return response.text
 
+def parse_listing(html, base_url):
+    soup = BeautifulSoup(html, "html.parser")
+    books = []
+    for rec in soup.select("article.product_pod"):
+        link = rec.select_one("h3 a")
+        price_text = rec.select_one("p.price_color").get_text(strip=True)
+        rating_word = rec.select_one("p.star-rating")["class"][1] 
+        availability = rec.select_one("p.availability").get_text(strip=True) 
+
+        books.append({
+            "title":link["title"],
+            "price": float(re.sub(r"[^\d.]", "", price_text)),
+            "rating": RATINGS[rating_word],
+            "In Stock": "In Stock" in availability,
+            "url":urljoin(base_url, link["href"])
+        })
+    return books
+
 def allowed(url, user_agent="*"):
     """Check robots.txt to avoid getting IP banned."""
     root = urljoin(url, '/')
@@ -60,25 +78,32 @@ def fetch_with_retry(url, retries=3):
                 return None
             
             time.sleep(2**i) #basicaly exponentially increasing the waiting time for retries
-            
 
-def parse_listing(html, base_url):
-    soup = BeautifulSoup(html, "html.parser")
-    books = []
-    for rec in soup.select("article.product_pod"):
-        link = rec.select_one("h3 a")
-        price_text = rec.select_one("p.price_color").get_text(strip=True)
-        rating_word = rec.select_one("p.star-rating")["class"][1] 
-        availability = rec.select_one("p.availability").get_text(strip=True) 
+def get_next_url(html, current_url):
+        soup = BeautifulSoup(html, "html.parser")
+        next_url = soup.select_one("li.next a")
+        absolute_next_url = urljoin(current_url, next_url["href"])
+        if next_url is None:
+            return None
+        return absolute_next_url
 
-        books.append({
-            "title":link["title"],
-            "price": float(re.sub(r"[^\d.]", "", price_text)),
-            "rating": RATINGS[rating_word],
-            "In Stock": "In Stock" in availability,
-            "url":urljoin(base_url, link["href"])
-        })
-    return books
+    # soup = BeautifulSoup(html, "html.parser")
+    # for rec in soup.select_one("li.next a"):
+    #     if rec is None:
+    #        return None 
+    #     absolute_next_url = urljoin(current_url, "href")
+    # return absolute_next_url
+
+    # try:
+    #     soup = BeautifulSoup(html, "html.parser")
+    #     next_url = soup.select_one("li.next a")
+    #     if next_url:
+    #         absolute_next_url = urljoin(current_url, "href")
+    #     else:
+    #         return None
+    # except requests.RequestException as e:
+    #     return e
+    # return absolute_next_url
 
 if __name__ == "__main__":
     # print(allowed(BASE_URL))
