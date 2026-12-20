@@ -176,6 +176,8 @@ def crawl(start_url, max_pages=None, on_event=no_event):
     on_event({"type": "crawl_end", "total_books": len(all_books)})
     return all_books
 
+def scrape_page_with_boxes(page, url, on_event):
+    pass
 
 
 if __name__ == "__main__":
