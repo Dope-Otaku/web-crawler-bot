@@ -82,7 +82,8 @@ def get_next_url(html, current_url):
         next_url = soup.select_one("li.next a")
         if next_url is None:
             return None
-        return urljoin(current_url, next_url["href"])
+        absolute_next_url = urljoin(current_url, next_url["href"])
+        return absolute_next_url
 
     # soup = BeautifulSoup(html, "html.parser")
     # for rec in soup.select_one("li.next a"):
@@ -138,14 +139,20 @@ def crawl(start_url, max_pages=None):
     return all_books
 
 if __name__ == "__main__":
-    books = crawl(BASE_URL)
+    start_time = time.perf_counter()
+    book_rec = "books.json"
+    books = crawl(BASE_URL) #you can set up limit oon pages to scrape from here
     print(f"Total Books: {len(books)}")
 
     urls = [b["url"] for b in books]
     print(f"Unique URLs: {len(set(urls))}")
 
-    with open("books.json", "w", encoding='utf-8') as f:
+    with open(book_rec, "w", encoding='utf-8') as f:
         json.dump(books, f,indent=2, ensure_ascii=False)
+    end_time = time.perf_counter()
+    elapsed = end_time - start_time
+    print(f"All data has been stored into {book_rec} and total time taken is {elapsed:.2f} sec")
+    
     # print(allowed(BASE_URL))
     # print(fetch_with_retry(BAD_URL))
     # html = fetch_url(BASE_URL)
