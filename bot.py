@@ -1,10 +1,8 @@
-import requests
+import requests, json, re, time
 from bs4 import BeautifulSoup
-import re
-import json
 from urllib.parse import urljoin
 from urllib.robotparser import RobotFileParser
-import time 
+from collections import deque
 
 
 BASE_URL = 'https://books.toscrape.com'
@@ -47,7 +45,7 @@ def allowed(url, user_agent="*"):
         rp.read()
         _parsers[root] = rp
     final_rp = _parsers[root].can_fetch(user_agent, url)
-    print(final_rp)
+    # print(final_rp)
     return final_rp
 
     # robots_url = url.rstrip('/') + "/robots.txt"
@@ -82,10 +80,9 @@ def fetch_with_retry(url, retries=3):
 def get_next_url(html, current_url):
         soup = BeautifulSoup(html, "html.parser")
         next_url = soup.select_one("li.next a")
-        absolute_next_url = urljoin(current_url, next_url["href"])
         if next_url is None:
             return None
-        return absolute_next_url
+        return urljoin(current_url, next_url["href"])
 
     # soup = BeautifulSoup(html, "html.parser")
     # for rec in soup.select_one("li.next a"):
@@ -105,9 +102,52 @@ def get_next_url(html, current_url):
     #     return e
     # return absolute_next_url
 
+
+def crawl(start_url, max_pages=None):
+    ''' this is the main event which will run the crawl and scraping happens '''
+    queue = deque([start_url])
+    visited = set()
+    all_books = []
+
+    while queue:
+        if max_pages and len(visited) >= max_pages:
+            break
+        url = queue.popleft()
+        if url in visited:
+            continue
+        visited.add(url)
+
+        if not allowed(url):
+            print(f"Scraping on this website is not allowed, URL{url}")
+            continue
+
+        html = fetch_with_retry(url)
+        if html is None:
+            continue
+
+        all_books.extend(parse_listing(html=html, base_url=url))
+        next_url = get_next_url(html=html, current_url=url)
+
+        if next_url:
+            queue.append(next_url)
+
+        print(f"Crawled page {len(visited)}, total books so far: {len(all_books)}")
+        time.sleep(1)
+
+    
+    return all_books
+
 if __name__ == "__main__":
+    books = crawl(BASE_URL)
+    print(f"Total Books: {len(books)}")
+
+    urls = [b["url"] for b in books]
+    print(f"Unique URLs: {len(set(urls))}")
+
+    with open("books.json", "w", encoding='utf-8') as f:
+        json.dump(books, f,indent=2, ensure_ascii=False)
     # print(allowed(BASE_URL))
-    print(fetch_with_retry(BAD_URL))
+    # print(fetch_with_retry(BAD_URL))
     # html = fetch_url(BASE_URL)
     # books = parse_listing(html, BASE_URL)
     # print(len(books)) 
