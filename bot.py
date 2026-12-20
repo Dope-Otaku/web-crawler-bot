@@ -8,7 +8,7 @@ import time
 
 
 BASE_URL = 'https://books.toscrape.com'
-BAD_URL = 'https://books.toscrape.com/nope.html'
+BAD_URL = 'http://localhost:9999'
 HEADERS = {"User-Agent": "Mozilla/5.0 (web-crawler-bot)"}
 RATINGS = {"One": 1, "Two": 2, "Three": 3, "Four": 4, "Five": 5}
 _parsers = {} #cache : one site at a time
@@ -82,7 +82,7 @@ def parse_listing(html, base_url):
 
 if __name__ == "__main__":
     # print(allowed(BASE_URL))
-    print(fetch_with_retry(BASE_URL))
+    print(fetch_with_retry(BAD_URL))
     # html = fetch_url(BASE_URL)
     # books = parse_listing(html, BASE_URL)
     # print(len(books)) 
