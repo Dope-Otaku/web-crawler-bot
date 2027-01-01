@@ -9,7 +9,7 @@ BASE_URL = 'https://books.toscrape.com'
 BAD_URL = 'http://localhost:9999'
 HEADERS = {"User-Agent": "Mozilla/5.0 (web-crawler-bot)"}
 RATINGS = {"One": 1, "Two": 2, "Three": 3, "Four": 4, "Five": 5}
-_parsers = {} #cache : one site at a time
+_parsers = {} #cache : one site at a time #startiing small
 EVENTS_FILE = "events.jsonl"
 
 
